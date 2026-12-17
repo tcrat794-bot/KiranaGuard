@@ -29,8 +29,11 @@ from src.server import auth, i18n, shop_profiles
 BASE_DIR = Path(__file__).resolve().parent
 APP_DIR = BASE_DIR.parent / "app"
 STATIC_DIR = APP_DIR / "static"
-STATIC_DIR.mkdir(parents=True, exist_ok=True)
-(STATIC_DIR / "bg").mkdir(parents=True, exist_ok=True)
+try:
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    (STATIC_DIR / "bg").mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
 
 load_dotenv(BASE_DIR.parents[1] / ".env")
 

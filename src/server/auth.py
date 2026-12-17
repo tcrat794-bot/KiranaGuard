@@ -23,7 +23,8 @@ from openpyxl.styles import Font, PatternFill
 
 logger = logging.getLogger("kiranaguard.auth")
 
-DB_PATH = Path(os.getenv("KIRANAGUARD_DB_PATH", str(Path(__file__).resolve().parents[2] / "data" / "kiranaguard.db")))
+_DEFAULT_DATA_DIR = Path("/tmp/kiranaguard_data") if os.getenv("VERCEL") else (Path(__file__).resolve().parents[2] / "data")
+DB_PATH = Path(os.getenv("KIRANAGUARD_DB_PATH", str(_DEFAULT_DATA_DIR / "kiranaguard.db")))
 
 
 def get_excel_path() -> Path:
