@@ -36,10 +36,13 @@ Local *kirana* and family shop owners keep informal credit (*udhaar*) history, c
 
 ## What we built
 
-**KiranaGuard** is a counter-ops guard (not a chatbot) with three core workflows:
-1. **Credit Check (Udhaar Gatekeeper):** Recalls customer repayment history and brand preferences from Geniffy before approving credit, automatically enforcing a safe cap (`₹1,000`) on late payers.
-2. **Supplier PO Guard:** Recalls past delivery issues (short-weights, spoilage, day-of-week quirks) before drafting a purchase order.
-3. **What Do You Remember? (Transparent Memory):** Lets staff inspect Geniffy's synthesized `context()`, **Correct** outdated notes in place, **Delete** individual settled entries, or **Forget Me** to wipe the shop's space.
+**KiranaGuard** is an adaptive counter-ops guard (not a chatbot) built for local retail shops of all kinds:
+1. **Dynamic AI Credit Limit (Udhaar Gatekeeper):** Recalls customer repayment history and preferences from Geniffy and calculates a live, tailored **AI Credit Limit** on screen (with Requested Purchase, Limit Ratio, and Purchase Factor) based on the specific items purchased, shop domain, and payment severity—powered by Gemini AI Brain (`GEMINI_API_KEY`) with Smart Shop AI Rules fallback.
+2. **Supplier PO Guard:** Recalls past delivery issues (short-weights, spoilage, shade mismatches, day-of-week quirks) before drafting a purchase order.
+3. **Adaptive Shop UI (`shopname_keyword`):** Automatically tailors labels, terminology, and Geniffy memory cues for any shop type (`grocery`, `tailor`, `paint`, `jwellery`, `cafe`, `furniture`, `boutique`, `wholesaler`, `stationery`, `xerox`, or any brand name).
+4. **Trilingual Counter Experience (`English`, `বাংলা`, `हिन्दी`):** Full language selection on Sign Up and live header switching across UI labels, credit/supplier decisions, and AI counter tips.
+5. **What Do You Remember? (Transparent Memory):** Lets staff inspect Geniffy's synthesized `context()`, **Correct** outdated notes in place, **Delete** individual settled entries, or **Forget Me** to wipe the shop's space.
+6. **Multi-Device Auth & Owner Access Control:** Simultaneous sign-in across devices using Gmail or a **unique username**, owner-controlled staff permissions, Terms & Conditions, and server-side SQLite + Excel registry sync.
 
 ## How Geniffy is used
 
@@ -48,7 +51,7 @@ Local *kirana* and family shop owners keep informal credit (*udhaar*) history, c
 | Save | Stores real repayment outcomes, customer brand preferences, and supplier delivery logs via `memories.add()` | [src/memory/memory.py](src/memory/memory.py) |
 | Return | Another staff member or later session signs into the same shop space (`user_<shop_id>`) via HTTP-only cookie | [src/server/app.py](src/server/app.py) |
 | Retrieve | Calls `briefing(cue=...)` before every credit or supplier check, and `context()` + `memories.list()` for inspection | [src/memory/memory.py](src/memory/memory.py) |
-| Continue | Caps risky credit at `₹1,000`, surfaces brand preferences, and warns on risky supplier deliveries (toggle **Geniffy OFF vs. ON** in the UI to prove it) | [src/server/app.py](src/server/app.py) |
+| Continue | Dynamically adjusts the customer's AI Credit Limit by purchase & history, surfaces preferences, and warns on risky supplier deliveries (toggle **Smart Memory** ON vs. OFF in the UI to prove it) | [src/server/app.py](src/server/app.py) |
 
 - **Spaces:** One isolated Geniffy space per shop (`client.space(f"user_{shop_id}")`)
 - **Data:** Test or consented data only, each shop's memory kept separate, with single-item **Correct** / **Delete** and full **"Forget me"** (`client.forget_space(...)`) support
@@ -56,7 +59,7 @@ Local *kirana* and family shop owners keep informal credit (*udhaar*) history, c
 ## Impact
 
 - **Zero handover amnesia:** Any relative or staff member covering the counter gets the owner's full customer and vendor memory in `<100ms` via `briefing()`.
-- **Prevents repeat losses:** Automatically flags repeat late payers (`CAP CREDIT` at `₹1,000`) and Tuesday short-weight deliveries before money or stock leaves the shop.
+- **Prevents repeat losses:** Dynamically adapts credit limits to each purchase and customer history and flags risky supplier deliveries before money or stock leaves the shop.
 
 ## How it works
 
