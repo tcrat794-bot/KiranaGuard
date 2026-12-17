@@ -26,8 +26,7 @@
 
 | | |
 | --- | --- |
-| Live app (Host PC) | `https://127.0.0.1:8000` |
-| Other devices (LAN / Wi-Fi) | `https://10.140.136.9:8000` *(same Wi-Fi network; printed dynamically on `python run.py` startup)* |
+| Live link | [https://kirana-guard.vercel.app](https://kirana-guard.vercel.app) |
 | Slides (PDF) | [docs/slides.pdf](docs/slides.pdf) |
 | Problem statement | PS-06 · Open Innovation ([all statements](https://www.buildathon.studio1hq.com/problem-statements)) |
 
