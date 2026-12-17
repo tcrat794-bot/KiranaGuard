@@ -28,11 +28,15 @@ logger = logging.getLogger("kiranaguard.memory")
 _client: Optional[Geniffy] = None
 
 
+def _read_geniffy_api_key() -> str:
+    return (os.getenv("GENIFFY_API_KEY") or os.getenv("Geniffy_API_Key") or "").strip()
+
+
 def _get_client() -> Geniffy:
     """Return a single shared Geniffy client per process."""
     global _client
     if _client is None:
-        api_key = os.getenv("GENIFFY_API_KEY", "").strip()
+        api_key = _read_geniffy_api_key()
         if not api_key:
             raise RuntimeError(
                 "GENIFFY_API_KEY is not set. Add it to your .env file on the server."
@@ -43,7 +47,7 @@ def _get_client() -> Geniffy:
 
 def is_configured() -> bool:
     """Return True if GENIFFY_API_KEY is present in the environment."""
-    return bool(os.getenv("GENIFFY_API_KEY", "").strip())
+    return bool(_read_geniffy_api_key())
 
 
 def _log_geniffy_error(action: str, exc: GeniffyError) -> str:
