@@ -230,7 +230,9 @@ def test_geniffy_ledger_backend_endpoints(isolated_db, monkeypatch):
         },
     )
     assert log_res.status_code == 200
-    assert len(added_notes) == 1
+    assert len(added_notes) == 2
+    assert added_notes[0][0].startswith("Signup:")
+    assert "credit log: Ramesh" in added_notes[1][0]
 
     # Browser/HTTP clients cannot access raw DB endpoints
     assert client.get("/api/ledger").status_code == 404
@@ -714,6 +716,36 @@ def test_dynamic_credit_limits_and_ai_brain_screen(isolated_db, monkeypatch):
     assert ev["recommended_cap_inr"] == 4200.0
     assert ev["decision"] == "Split Payment Suggested"
     assert ev["ai_engine"] == "Gemini AI Brain + Geniffy Memory"
+
+
+def test_signup_records_geniffy_memory_request(isolated_db, monkeypatch):
+    recorded = []
+    monkeypatch.setattr(memory, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        memory,
+        "remember",
+        lambda shop_id, msg, title=None: recorded.append((shop_id, msg, title)) or {"source_id": "src_signup_1"},
+    )
+
+    client = TestClient(app)
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Neha Sharma",
+            "username": "neha_cafe",
+            "gmail": "neha.cafe@gmail.com",
+            "password": "Password123!",
+            "shop_id": "neha_cafe",
+            "language": "hi",
+            "grant_gmail_permission": True,
+            "accept_terms": True,
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["geniffy_synced"] is True
+    assert len(recorded) == 1
+    assert recorded[0][0] == "neha_cafe"
+    assert "@neha_cafe" in recorded[0][1]
 
 
 @pytest.mark.skipif(

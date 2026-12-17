@@ -712,10 +712,28 @@ async def register(payload: RegisterRequest, request: Request, response: Respons
     client_ip = request.client.host if request.client else ""
     token = auth.create_session(user["id"], payload.device_name, client_ip)
     _set_session_cookie(response, token, request)
+
+    geniffy_synced = False
+    if memory.is_configured():
+        try:
+            profile = shop_profiles.detect_shop_profile(user["shop_id"])
+            memory.remember(
+                user["shop_id"],
+                (
+                    f"User signup ({user['role']}): {user['full_name']} (@{user.get('username') or user['gmail']}) "
+                    f"at {profile['display_name']} ({profile['label']}), language={user.get('language', 'en')}."
+                ),
+                title=f"Signup: {user.get('username') or user['shop_id']}",
+            )
+            geniffy_synced = True
+        except Exception as exc:
+            logger.warning("Geniffy signup memory sync skipped for %s: %s", user["shop_id"], exc)
+
     scheme = "https" if _is_https(request) else "http"
     return {
         "user": user,
         "session_token": token,
+        "geniffy_synced": geniffy_synced,
         "lan_urls": auth.get_lan_urls(port=request.url.port or 8000, scheme=scheme),
     }
 
@@ -730,10 +748,28 @@ async def login(payload: GmailLoginRequest, request: Request, response: Response
     client_ip = request.client.host if request.client else ""
     token = auth.create_session(user["id"], payload.device_name, client_ip)
     _set_session_cookie(response, token, request)
+
+    geniffy_synced = False
+    if memory.is_configured():
+        try:
+            profile = shop_profiles.detect_shop_profile(user["shop_id"])
+            memory.remember(
+                user["shop_id"],
+                (
+                    f"User signup ({user['role']}): {user['full_name']} (@{user.get('username') or user['gmail']}) "
+                    f"at {profile['display_name']} ({profile['label']}), language={user.get('language', 'en')}."
+                ),
+                title=f"Signup: {user.get('username') or user['shop_id']}",
+            )
+            geniffy_synced = True
+        except Exception as exc:
+            logger.warning("Geniffy signup memory sync skipped for %s: %s", user["shop_id"], exc)
+
     scheme = "https" if _is_https(request) else "http"
     return {
         "user": user,
         "session_token": token,
+        "geniffy_synced": geniffy_synced,
         "lan_urls": auth.get_lan_urls(port=request.url.port or 8000, scheme=scheme),
     }
 
