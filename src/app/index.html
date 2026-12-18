@@ -1038,7 +1038,7 @@
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.detail || 'Failed to save to Geniffy', true);
-      showToast('Saved to Geniffy memory! (Indexing takes a few seconds)');
+      showToast('Saved to Geniffy memory & instant ledger! Ready to check immediately.');
       document.getElementById(category === 'credit' ? 'creditLogText' : 'supLogText').value = '';
     }
 

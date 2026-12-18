@@ -872,7 +872,12 @@ async def check_credit(
     if payload.use_memory:
         cue = f"{profile['label']} customer {payload.customer_name} credit repayment history preferences {payload.items_note}"
         try:
-            recalled = memory.recall(active_shop, cue=cue)
+            recalled = memory.recall_with_ledger(
+                active_shop,
+                cue=cue,
+                category="credit",
+                entity_name=payload.customer_name,
+            )
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc))
 
@@ -921,7 +926,12 @@ async def check_supplier(
     if payload.use_memory:
         cue = f"{profile['label']} supplier {payload.supplier_name} {payload.item_name} {payload.delivery_day} delivery shortage quality"
         try:
-            recalled = memory.recall(active_shop, cue=cue)
+            recalled = memory.recall_with_ledger(
+                active_shop,
+                cue=cue,
+                category="supplier",
+                entity_name=payload.supplier_name,
+            )
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc))
 

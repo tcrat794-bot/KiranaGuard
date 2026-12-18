@@ -100,6 +100,102 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def _cloud_auth_enabled() -> bool:
+    return bool(os.getenv("VERCEL") or os.getenv("KIRANAGUARD_CLOUD_AUTH_SYNC") == "1")
+
+
+_RESTORED_DB_PATHS: set[str] = set()
+
+
+def _sync_auth_to_cloud() -> None:
+    if not _cloud_auth_enabled():
+        return
+    try:
+        from src.memory import memory
+
+        if not memory.is_configured():
+            return
+        now_iso = _utc_iso()
+        with _connect() as conn:
+            users = [dict(r) for r in conn.execute("SELECT * FROM users ORDER BY id ASC").fetchall()]
+            sessions = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM sessions WHERE expires_at >= ?", (now_iso,)
+                ).fetchall()
+            ]
+        memory.save_auth_state({"users": users, "sessions": sessions})
+    except Exception as exc:
+        logger.warning("Cloud auth sync skipped: %s", exc)
+
+
+def _restore_auth_from_cloud_if_empty(conn: sqlite3.Connection) -> None:
+    if not _cloud_auth_enabled():
+        return
+    db_key = str(DB_PATH)
+    if db_key in _RESTORED_DB_PATHS:
+        return
+    _RESTORED_DB_PATHS.add(db_key)
+    try:
+        user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        if user_count > 0:
+            return
+        from src.memory import memory
+
+        state = memory.load_auth_state()
+        if not state:
+            return
+        for u in state.get("users", []):
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO users (
+                    id, full_name, username, gmail, password_hash, shop_id, role,
+                    permission_status, gmail_permission_granted, gmail_permission_at,
+                    terms_accepted, terms_version, terms_accepted_at, language, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    u.get("id"),
+                    u.get("full_name", ""),
+                    u.get("username"),
+                    u.get("gmail", ""),
+                    u.get("password_hash", ""),
+                    u.get("shop_id", ""),
+                    u.get("role", "staff"),
+                    u.get("permission_status", "pending"),
+                    u.get("gmail_permission_granted", 1),
+                    u.get("gmail_permission_at"),
+                    u.get("terms_accepted", 1),
+                    u.get("terms_version", TERMS_VERSION),
+                    u.get("terms_accepted_at"),
+                    u.get("language", "en"),
+                    u.get("created_at", _utc_iso()),
+                ),
+            )
+        now_iso = _utc_iso()
+        for s in state.get("sessions", []):
+            if (s.get("expires_at") or "") < now_iso:
+                continue
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO sessions (
+                    token, user_id, device_name, ip_address, created_at, last_seen_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    s.get("token"),
+                    s.get("user_id"),
+                    s.get("device_name", "Browser Device"),
+                    s.get("ip_address", ""),
+                    s.get("created_at", now_iso),
+                    s.get("last_seen_at", now_iso),
+                    s.get("expires_at", now_iso),
+                ),
+            )
+    except Exception as exc:
+        logger.warning("Cloud auth restore skipped: %s", exc)
+
+
 def init_db() -> None:
     with _connect() as conn:
         conn.executescript(
@@ -141,6 +237,7 @@ def init_db() -> None:
         if "language" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'en'")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)")
+        _restore_auth_from_cloud_if_empty(conn)
 
 
 def hash_password(password: str, salt: Optional[bytes] = None) -> str:
@@ -296,6 +393,7 @@ def register_user(
         user_id = cur.lastrowid
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     sync_users_to_excel()
+    _sync_auth_to_cloud()
     return _public_user(row)
 
 
@@ -322,6 +420,7 @@ def update_user_language(user_id: int, language: str) -> dict[str, Any]:
         conn.execute("UPDATE users SET language = ? WHERE id = ?", (clean_lang, user_id))
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     sync_users_to_excel()
+    _sync_auth_to_cloud()
     return _public_user(row)
 
 
@@ -339,6 +438,7 @@ def create_session(user_id: int, device_name: str, ip_address: Optional[str]) ->
             """,
             (token, user_id, clean_device, ip_address or "", _utc_iso(now), _utc_iso(now), _utc_iso(expires)),
         )
+    _sync_auth_to_cloud()
     return token
 
 
@@ -370,6 +470,7 @@ def revoke_session(token: str) -> None:
     init_db()
     with _connect() as conn:
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    _sync_auth_to_cloud()
 
 
 def revoke_user_session_by_prefix(user_id: int, token_prefix: str) -> bool:
@@ -379,7 +480,10 @@ def revoke_user_session_by_prefix(user_id: int, token_prefix: str) -> bool:
             "DELETE FROM sessions WHERE user_id = ? AND token LIKE ?",
             (user_id, f"{token_prefix}%"),
         )
-        return cur.rowcount > 0
+        changed = cur.rowcount > 0
+    if changed:
+        _sync_auth_to_cloud()
+    return changed
 
 
 def list_user_sessions(user_id: int, current_token: Optional[str]) -> list[dict[str, Any]]:
@@ -446,6 +550,7 @@ def set_gmail_permission(owner_user: dict[str, Any], target_gmail: str, permissi
         )
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
     sync_users_to_excel()
+    _sync_auth_to_cloud()
     return _public_user(updated)
 
 
@@ -459,6 +564,7 @@ def delete_user_account(user_id: int) -> Optional[dict[str, Any]]:
         deleted_info = _public_user(row)
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     sync_users_to_excel()
+    _sync_auth_to_cloud()
     return deleted_info
 
 

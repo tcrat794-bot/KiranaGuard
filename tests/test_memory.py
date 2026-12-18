@@ -748,6 +748,130 @@ def test_signup_records_geniffy_memory_request(isolated_db, monkeypatch):
     assert "@neha_cafe" in recorded[0][1]
 
 
+def test_cloud_auth_persists_across_vercel_cold_starts(isolated_db, monkeypatch):
+    from types import SimpleNamespace
+    from geniffy import NotFoundError
+
+    cloud_files = {}
+
+    class FakeFiles:
+        def get(self, path):
+            if path not in cloud_files:
+                raise NotFoundError("not found", status=404)
+            return SimpleNamespace(path=path, text=cloud_files[path])
+
+        def put(self, path, text, labels=None):
+            cloud_files[path] = text
+            return SimpleNamespace(path=path, size=len(text))
+
+    class FakeMemories:
+        def add(self, **kwargs):
+            return SimpleNamespace(id="src_cold", status="queued")
+
+    fake_space = SimpleNamespace(files=FakeFiles(), memories=FakeMemories())
+    monkeypatch.setenv("KIRANAGUARD_CLOUD_AUTH_SYNC", "1")
+    monkeypatch.setattr(memory, "is_configured", lambda: True)
+    monkeypatch.setattr(memory, "space_for", lambda uid: fake_space)
+
+    client = TestClient(app)
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Cloud Owner",
+            "username": "cloud_kirana",
+            "gmail": "cloud.owner@gmail.com",
+            "password": "Password123!",
+            "shop_id": "cloud_kirana_shop",
+            "language": "bn",
+            "grant_gmail_permission": True,
+            "accept_terms": True,
+        },
+    )
+    assert reg.status_code == 200
+    assert memory.AUTH_STATE_PATH in cloud_files
+
+    # Simulate Vercel cold start: brand-new empty SQLite path + reset restore guard
+    cold_db = isolated_db.parent / "cold_start_kg.db"
+    monkeypatch.setattr(auth, "DB_PATH", cold_db)
+    auth._RESTORED_DB_PATHS.clear()
+
+    # Session cookie + username login both recover seamlessly from Geniffy cloud
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+    assert me.json()["user"]["username"] == "cloud_kirana"
+    assert me.json()["user"]["language"] == "bn"
+
+    fresh_client = TestClient(app)
+    login = fresh_client.post(
+        "/api/auth/login",
+        json={"gmail": "cloud_kirana", "password": "Password123!"},
+    )
+    assert login.status_code == 200
+    assert login.json()["user"]["shop_id"] == "cloud_kirana_shop"
+
+
+def test_instant_recall_without_waiting_for_geniffy_indexing(isolated_db, monkeypatch):
+    from types import SimpleNamespace
+    from geniffy import NotFoundError
+
+    store = {}
+
+    class FakeFiles:
+        def get(self, path):
+            if path not in store:
+                raise NotFoundError("not found", status=404)
+            return SimpleNamespace(path=path, text=store[path])
+
+        def put(self, path, text, labels=None):
+            store[path] = text
+            return SimpleNamespace(path=path, size=len(text))
+
+    class FakeMemories:
+        def add(self, **kwargs):
+            return SimpleNamespace(id="src_inst", status="queued")
+
+    fake_space = SimpleNamespace(files=FakeFiles(), memories=FakeMemories())
+    monkeypatch.setattr(memory, "is_configured", lambda: True)
+    monkeypatch.setattr(memory, "space_for", lambda uid: fake_space)
+    # Simulate Geniffy semantic briefing still indexing (returning empty yet)
+    monkeypatch.setattr(memory, "recall", lambda shop_id, cue: "Nothing is known about this user yet.")
+
+    client = TestClient(app)
+    client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Fast Shop",
+            "username": "fast_shop",
+            "gmail": "fast.shop@gmail.com",
+            "password": "Password123!",
+            "shop_id": "fast_grocery",
+            "grant_gmail_permission": True,
+            "accept_terms": True,
+        },
+    )
+
+    log_res = client.post(
+        "/api/log",
+        json={
+            "category": "credit",
+            "entity_name": "Vikram",
+            "outcome_text": "Cleared ₹3,000 bill 14 days late",
+        },
+    )
+    assert log_res.status_code == 200
+
+    # Immediate check catches the newly logged late payment without any indexing delay
+    chk = client.post(
+        "/api/credit/check",
+        json={"customer_name": "Vikram", "amount_inr": 4000, "items_note": "Rice and oil", "use_memory": True},
+    )
+    assert chk.status_code == 200
+    ev = chk.json()["evaluation"]
+    assert ev["badge"] == "red"
+    assert ev["recommended_cap_inr"] == 1600.0
+    assert "Vikram" in chk.json()["recalled_memory"]
+
+
 @pytest.mark.skipif(
     not os.getenv("GENIFFY_API_KEY"),
     reason="GENIFFY_API_KEY not set; skipping live Geniffy round-trip test.",

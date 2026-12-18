@@ -141,6 +141,7 @@ def delete_memory(user_id: str, memory_id: int) -> None:
 
 def forget(user_id: str) -> None:
     """Erase all memories in the user's isolated space ('Forget me')."""
+    _RECENT_LEDGER_CACHE.pop(user_id, None)
     try:
         clean_id = user_id.strip() or "default_shop"
         _get_client().forget_space(f"user_{clean_id}")
@@ -157,6 +158,9 @@ def wait_for_source(user_id: str, source_id: str, timeout: float = 90.0) -> Any:
 
 
 LEDGER_PATH = "/db/ledger.json"
+AUTH_SPACE = "_kg_auth_registry"
+AUTH_STATE_PATH = "/db/auth_state.json"
+_RECENT_LEDGER_CACHE: dict[str, list[dict[str, Any]]] = {}
 
 
 def _read_ledger_raw(user_id: str) -> list[dict[str, Any]]:
@@ -213,6 +217,9 @@ def save_ledger_entry(
     except GeniffyError as exc:
         raise RuntimeError(_log_geniffy_error("files.put", exc)) from exc
 
+    cached = [e for e in _RECENT_LEDGER_CACHE.get(user_id, []) if e.get("id") != entry["id"]]
+    cached.insert(0, entry)
+    _RECENT_LEDGER_CACHE[user_id] = cached[:50]
     return {"saved_note": note, "entry": entry, "geniffy": mem_res}
 
 
@@ -228,6 +235,10 @@ def list_ledger_entries(
 
 def delete_ledger_entry(user_id: str, entry_id: str) -> bool:
     """Remove a settled record from Geniffy's structured ledger (/db/ledger.json)."""
+    if user_id in _RECENT_LEDGER_CACHE:
+        _RECENT_LEDGER_CACHE[user_id] = [
+            r for r in _RECENT_LEDGER_CACHE[user_id] if r.get("id") != entry_id
+        ]
     records = _read_ledger_raw(user_id)
     filtered = [r for r in records if r.get("id") != entry_id]
     if len(filtered) == len(records):
@@ -241,3 +252,86 @@ def delete_ledger_entry(user_id: str, entry_id: str) -> bool:
         return True
     except GeniffyError as exc:
         raise RuntimeError(_log_geniffy_error("files.put", exc)) from exc
+
+
+def recall_with_ledger(user_id: str, cue: str, category: str, entity_name: str) -> str:
+    """
+    Recall Geniffy briefing() and instantly merge any matching structured ledger entries
+    (from in-memory write-through cache or /db/ledger.json) so newly logged outcomes
+    take effect immediately without waiting 2-5s for async semantic indexing.
+    """
+    recalled = recall(user_id, cue=cue)
+    target = (entity_name or "").strip().lower()
+    if not target:
+        return recalled
+
+    candidates: list[dict[str, Any]] = list(_RECENT_LEDGER_CACHE.get(user_id, []))
+    recalled_low = recalled.lower()
+    needs_cloud_ledger = (
+        "nothing is known about this user yet" in recalled_low
+        or target not in recalled_low
+    )
+    if needs_cloud_ledger and is_configured():
+        try:
+            cloud_entries = _read_ledger_raw(user_id)
+            seen_ids = {c.get("id") for c in candidates if c.get("id")}
+            for item in cloud_entries:
+                if item.get("id") not in seen_ids:
+                    candidates.append(item)
+        except Exception as exc:
+            logger.debug("Ledger fallback skipped for %s: %s", user_id, exc)
+
+    extra_lines: list[str] = []
+    for entry in candidates:
+        if entry.get("category") != category:
+            continue
+        ent = (entry.get("entity_name") or "").strip().lower()
+        if not ent or (target not in ent and ent not in target):
+            continue
+        outcome = (entry.get("outcome_text") or "").strip()
+        if not outcome:
+            continue
+        snippet = outcome[:28].lower()
+        if snippet in recalled_low:
+            continue
+        shop_lbl = entry.get("shop_type") or "Shop"
+        line = f"- [{shop_lbl} · {category}] {entry.get('entity_name')}: {outcome}"
+        if line.lower() not in [x.lower() for x in extra_lines]:
+            extra_lines.append(line)
+
+    if not extra_lines:
+        return recalled
+    if "nothing is known about this user yet" in recalled_low:
+        return "\n".join(extra_lines)
+    return recalled.rstrip() + "\n" + "\n".join(extra_lines)
+
+
+def load_auth_state() -> Optional[dict[str, Any]]:
+    """Restore persisted users & active sessions from Geniffy cloud (/db/auth_state.json)."""
+    if not is_configured():
+        return None
+    try:
+        f = space_for(AUTH_SPACE).files.get(AUTH_STATE_PATH)
+        data = json.loads(f.text or "{}")
+        return data if isinstance(data, dict) else None
+    except NotFoundError:
+        return None
+    except Exception as exc:
+        logger.warning("Geniffy auth restore failed: %s", exc)
+        return None
+
+
+def save_auth_state(state: dict[str, Any]) -> bool:
+    """Persist users & active sessions snapshot to Geniffy cloud (/db/auth_state.json)."""
+    if not is_configured():
+        return False
+    try:
+        space_for(AUTH_SPACE).files.put(
+            AUTH_STATE_PATH,
+            json.dumps(state),
+            labels={"kind": "auth_state"},
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Geniffy auth backup failed: %s", exc)
+        return False
