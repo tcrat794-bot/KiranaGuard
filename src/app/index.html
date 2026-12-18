@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#04231b" />
   <title>KiranaGuard — Credit & Supplier Memory</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <link rel="alternate icon" href="/favicon.ico" />
@@ -12,12 +13,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Hanken+Grotesk:wght@400..700&display=swap" rel="stylesheet" />
   <style>
     :root{--night:#04231b;--leaf:#12b07c;--leaf-d:#0a7a57;--haldi:#f2b134;--cream:#f4efe2;--mute:#9db8ad;--line:rgba(255,255,255,.14);--ease:cubic-bezier(.2,.8,.2,1)}
-    html{background:var(--night)}
-    body.kg{font-family:'Hanken Grotesk',system-ui,sans-serif;color:var(--cream)}
+    html{background:var(--night);scroll-behavior:smooth;overscroll-behavior-y:contain;-webkit-text-size-adjust:100%;overflow-x:clip}
+    body.kg{font-family:'Hanken Grotesk',system-ui,sans-serif;color:var(--cream);overflow-x:clip;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
     .kg h1,.kg h2,.kg h3,.kg .text-2xl{font-family:'Bricolage Grotesque','Hanken Grotesk',sans-serif;letter-spacing:-.01em}
+    .kg button,.kg a,.kg select,.kg label,.kg input,.kg textarea{touch-action:manipulation}
+    .no-scrollbar{-ms-overflow-style:none;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    .no-scrollbar::-webkit-scrollbar{display:none}
 
     /* ---------- motion backdrop: video + CSS fallback ---------- */
-    .kg-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:var(--night);animation:bgIn 1.4s ease both}
+    .kg-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:var(--night);animation:bgIn 1.4s ease both;transform:translateZ(0);contain:strict;pointer-events:none}
     .kg-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.6s ease;transform:scale(1.04)}
     .kg-video.is-ready{opacity:.75}
     .orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;will-change:transform}
@@ -95,7 +99,21 @@
     @keyframes ping{to{box-shadow:0 0 0 10px rgba(18,176,124,0)}}
     .kg #toast{backdrop-filter:blur(14px);border:1px solid var(--line);animation:toastIn .4s cubic-bezier(.2,1.1,.3,1.2) both}
     @keyframes toastIn{from{opacity:0;transform:translateY(20px) scale(.95)}to{opacity:1;transform:none}}
-    .kg pre{color:#d8e6de}
+    .kg pre{color:#d8e6de;overflow-x:auto;max-width:100%}
+    .kg #termsModal>div{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+
+    /* ---------- mobile & touch smoothness (60/120fps scroll, 44px touch targets, no iOS zoom) ---------- */
+    @media (max-width:768px),(hover:none) and (pointer:coarse){
+      .orb{filter:none;opacity:.42;animation:none}
+      .kg-grain{display:none}
+      .kg header.bg-white{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);background:rgba(4,35,27,.88)}
+      .kg .bg-white.rounded-xl{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(10,46,36,.84);box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 12px 30px -14px rgba(0,0,0,.6)}
+      .kg .tab-btn.bg-white{backdrop-filter:none;-webkit-backdrop-filter:none}
+      .kg input,.kg textarea,.kg select{font-size:16px!important;min-height:44px}
+      .kg button{min-height:44px}
+      .kg #screenCreditLimit{font-size:2rem}
+      .kg main section:not(.hidden)>*{animation-duration:.35s}
+    }
 
     @media (prefers-reduced-motion:reduce){
       .kg-video{display:none}
@@ -117,8 +135,8 @@
   </div>
 
   <!-- Top Bar -->
-  <header class="bg-white border-b border-stone-200 sticky top-0 z-10">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+  <header class="bg-white border-b border-stone-200 md:sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold text-lg">
           {{ (shop_profile.display_name[0] | upper) if current_user else 'K' }}
@@ -141,12 +159,12 @@
           <span class="text-xs font-semibold">{{ shop_id }}</span>
         </div>
 
-        <div class="flex items-center gap-1.5 bg-stone-100 px-2.5 py-1.5 rounded-lg border border-stone-200">
-          <span class="text-xs font-medium">{{ current_user.gmail }}</span>
+        <div class="flex items-center gap-1.5 bg-stone-100 px-2.5 py-1.5 rounded-lg border border-stone-200 max-w-full">
+          <span class="text-xs font-medium truncate max-w-[155px] sm:max-w-none">{{ current_user.gmail }}</span>
           {% if current_user.username %}
-          <span class="text-[11px] text-stone-500">@{{ current_user.username }}</span>
+          <span class="text-[11px] text-stone-500 hidden sm:inline">@{{ current_user.username }}</span>
           {% endif %}
-          <span class="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-emerald-700 text-white">{{ current_user.role }}</span>
+          <span class="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-emerald-700 text-white shrink-0">{{ current_user.role }}</span>
         </div>
 
         <select id="headerLangSelect" onchange="changeLanguage(this.value, true)"
@@ -182,7 +200,7 @@
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-4 py-6">
+  <main class="max-w-5xl mx-auto px-3 py-4 sm:px-4 sm:py-6">
     {% if not geniffy_configured %}
     <div class="mb-5 bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-lg text-sm">
       <strong>Setup required:</strong> <code>GENIFFY_API_KEY</code> is not set on the server. Add it to your <code>.env</code> file and restart the server to enable live Geniffy memory.
@@ -248,7 +266,7 @@
           <input id="regGmail" type="email" required placeholder="yourname@gmail.com"
             class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" />
         </div>
-        <div class="grid grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label class="block text-xs font-medium text-stone-700 mb-1" data-i18n="new_password">New Password (8+ chars)</label>
             <input id="regPassword" type="password" minlength="8" required placeholder="Min 8 chars"
@@ -325,21 +343,21 @@
 
     {% else %}
     <!-- Navigation Tabs -->
-    <div class="flex flex-wrap gap-2 mb-6 border-b border-stone-200 pb-2">
+    <div class="flex flex-nowrap md:flex-wrap gap-2 mb-5 sm:mb-6 border-b border-stone-200 pb-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory">
       <button onclick="showTab('credit')" id="tab-credit"
-        class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-700 text-white">
+        class="tab-btn shrink-0 snap-start whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-700 text-white">
         {{ shop_profile.tab1_title }}
       </button>
       <button onclick="showTab('supplier')" id="tab-supplier"
-        class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100">
+        class="tab-btn shrink-0 snap-start whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100">
         {{ shop_profile.tab2_title }}
       </button>
       <button onclick="showTab('memory'); loadMemoryView();" id="tab-memory" data-i18n="tab_memory"
-        class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100">
+        class="tab-btn shrink-0 snap-start whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100">
         3. What Do You Remember?
       </button>
       <button onclick="showTab('access'); loadAccessView();" id="tab-access" data-i18n="tab_access"
-        class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100">
+        class="tab-btn shrink-0 snap-start whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100">
         4. Access, Devices &amp; Terms
       </button>
     </div>
@@ -356,7 +374,7 @@
             <input id="creditCustomer" type="text" placeholder="{{ shop_profile.customer_placeholder }}"
               class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" />
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-medium text-stone-700 mb-1">{{ shop_profile.amount_label }}</label>
               <input id="creditAmount" type="number" value="2500"
@@ -420,8 +438,8 @@
             <input id="supName" type="text" placeholder="{{ shop_profile.sup_placeholder }}"
               class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" />
           </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div class="col-span-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-stone-700 mb-1">{{ shop_profile.sup_item_label }}</label>
               <input id="supItem" type="text" placeholder="{{ shop_profile.sup_item_placeholder }}"
                 class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" />
@@ -492,7 +510,7 @@
           </div>
         </div>
 
-        <div class="flex gap-2 mb-4">
+        <div class="flex flex-col sm:flex-row gap-2 mb-4">
           <input id="memoryQuestion" type="text"
             value="{{ shop_profile.memory_question }}"
             class="flex-1 px-3 py-2 border border-stone-300 rounded-lg text-sm" />
@@ -522,8 +540,8 @@
           <div id="lanUrlsList" class="space-y-2">
             {% for u in lan_urls %}
             <div class="flex items-center justify-between gap-2 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2">
-              <code class="text-xs">{{ u }}</code>
-              <button onclick="copyText('{{ u }}')" class="text-xs bg-stone-800 text-white px-2.5 py-1 rounded">Copy</button>
+              <code class="text-xs break-all">{{ u }}</code>
+              <button onclick="copyText('{{ u }}')" class="text-xs bg-stone-800 text-white px-2.5 py-1 rounded shrink-0">Copy</button>
             </div>
             {% endfor %}
           </div>
@@ -574,7 +592,7 @@
     {% endif %}
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed bottom-5 right-5 hidden bg-stone-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg"></div>
+    <div id="toast" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 hidden bg-stone-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg text-center sm:text-left z-50"></div>
   </main>
 
   <!-- Terms & Conditions Modal -->
@@ -669,7 +687,7 @@
     function showToast(msg, isError = false) {
       const el = document.getElementById('toast');
       el.textContent = msg;
-      el.className = `fixed bottom-5 right-5 text-xs px-4 py-2.5 rounded-lg shadow-lg ${isError ? 'bg-red-700 text-white' : 'bg-stone-900 text-white'}`;
+      el.className = `fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 text-xs px-4 py-2.5 rounded-lg shadow-lg text-center sm:text-left z-50 ${isError ? 'bg-red-700 text-white' : 'bg-stone-900 text-white'}`;
       setTimeout(() => el.classList.add('hidden'), 3500);
     }
 
@@ -690,10 +708,12 @@
 
     function openTermsModal() {
       document.getElementById('termsModal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
     }
 
     function closeTermsModal() {
       document.getElementById('termsModal').classList.add('hidden');
+      document.body.style.overflow = '';
     }
 
     let _shopPreviewTimer = null;
@@ -861,9 +881,10 @@
         if (!panel || !btn) return;
         panel.classList.toggle('hidden', t !== tab);
         if (t === tab) {
-          btn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-700 text-white';
+          btn.className = 'tab-btn shrink-0 snap-start whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-700 text-white';
+          if (window.innerWidth < 768) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
         } else {
-          btn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100';
+          btn.className = 'tab-btn shrink-0 snap-start whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100';
         }
       });
     }
@@ -949,6 +970,9 @@
           </div>
         </div>
       `;
+      if (window.innerWidth < 768) {
+        document.getElementById('creditResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     }
 
     async function runSupplierCheck() {
@@ -996,6 +1020,9 @@
           </div>
         </div>
       `;
+      if (window.innerWidth < 768) {
+        document.getElementById('supplierResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     }
 
     async function logOutcome(category) {
@@ -1034,8 +1061,8 @@
         return;
       }
       itemsEl.innerHTML = data.items.map(item => `
-        <div class="flex items-start justify-between gap-3 bg-stone-50 border border-stone-200 rounded-lg p-3">
-          <div class="text-xs text-stone-800 flex-1">${item.text}</div>
+        <div class="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5 bg-stone-50 border border-stone-200 rounded-lg p-3">
+          <div class="text-xs text-stone-800 flex-1 min-w-0 break-words">${item.text}</div>
           ${item.id ? `
           <div class="flex items-center gap-3 shrink-0">
             <button onclick="promptCorrect(${item.id}, ${JSON.stringify(item.text).replace(/"/g, '&quot;')})"
@@ -1094,14 +1121,15 @@
       v.addEventListener('canplay', () => v.classList.add('is-ready'));
       v.play && v.play().catch(() => {});
     })();
-    // Cursor spotlight on glass cards.
+    // Cursor spotlight on glass cards (mouse only so touch scrolling stays 60fps).
     document.addEventListener('pointermove', (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
       const c = e.target.closest && e.target.closest('.bg-white.rounded-xl');
       if (!c) return;
       const r = c.getBoundingClientRect();
       c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
       c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-    });
+    }, { passive: true });
   </script>
 </body>
 </html>
